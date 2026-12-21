@@ -432,16 +432,7 @@ def ga4_product_stats(property_id: str, days: int) -> dict:
     except ImportError:
         raise SystemExit("GA4 needs: pip install google-analytics-data")
 
-    raw = os.environ.get("GA4_SERVICE_ACCOUNT_JSON")
-    b64 = os.environ.get("GA4_SERVICE_ACCOUNT_B64")
-    if not raw and b64:
-        import base64
-        try:
-            raw = base64.b64decode("".join(b64.split()), validate=True).decode("utf-8")
-            json.loads(raw)
-        except Exception:
-            raise SystemExit("GA4_SERVICE_ACCOUNT_B64 is not base64 of a service account JSON file. "
-                             "Make it with: base64 -w0 key.json  (macOS: base64 -i key.json)")
+    raw = load_service_account_json()
     if raw:
         from google.oauth2 import service_account
         creds = service_account.Credentials.from_service_account_info(
@@ -484,6 +475,30 @@ def ga4_product_stats(property_id: str, days: int) -> dict:
         if channel == "Organic Search":
             p["organic_sessions"] += sessions
     return {"items": items, "pages": pages}
+
+
+def load_service_account_json() -> str | None:
+    """Service account JSON from GA4_SERVICE_ACCOUNT_JSON or, if that is unset or not
+    valid JSON (some settings boxes mangle it), from GA4_SERVICE_ACCOUNT_B64."""
+    raw = (os.environ.get("GA4_SERVICE_ACCOUNT_JSON") or "").strip()
+    if raw:
+        try:
+            json.loads(raw)
+            return raw
+        except ValueError:
+            print("[ga4] GA4_SERVICE_ACCOUNT_JSON is not valid JSON, trying GA4_SERVICE_ACCOUNT_B64",
+                  file=sys.stderr)
+    b64 = "".join((os.environ.get("GA4_SERVICE_ACCOUNT_B64") or "").split())
+    if not b64:
+        return None
+    import base64
+    try:
+        raw = base64.b64decode(b64, validate=True).decode("utf-8")
+        json.loads(raw)
+    except Exception:
+        raise SystemExit("GA4_SERVICE_ACCOUNT_B64 is not base64 of a service account JSON file. "
+                         "Make it with: base64 -w0 key.json  (macOS: base64 -i key.json)")
+    return raw
 
 
 def norm_name(s: str) -> str:
