@@ -35,7 +35,19 @@ The Trends API works on a free **Trial** developer app; no approval video is nee
 3. In the app, generate an **access token** with the `user_accounts:read` scope.
 4. Add it as `PINTEREST_ACCESS_TOKEN` in the project's **cloud environment settings** (never in chat or the repo), and allow `api.pinterest.com` in the environment's network settings.
 
-Why not post through our own Pinterest app? Pins created by a Trial app are only visible to their creator ("sandbox"). Public posting needs Standard access, which needs a recorded demo of the app. The bulk CSV upload (now) and Ayrshare (later) avoid that.
+## Daily API posting (the `lucky-barista-pinterest-daily` skill)
+
+Once the app has **Standard** access, Claude posts directly every day:
+
+1. The skill makes the day's creative Pins (Higgsfield stills, Canva title-overlay Pins, Runway video Pins), checks them by eye, and appends them to the queue `/mnt/project-files/pinterest/queue.csv`.
+2. `build_pins.py --queue <queue> --limit N` tops the queue up with store-photo Pins for products that haven't been pinned lately.
+3. `pinterest_post.py due --max 4` posts every due row through the API, labels AI-made media with Pinterest's AI disclosure, creates missing boards, and writes the Pin id back to the row. It saves after each Pin, so a crash never double-posts.
+
+`pinterest_post.py check` confirms the token, account type and boards. `--dry-run` validates the queue without posting.
+
+Token scopes for posting: `boards:read`, `boards:write`, `pins:read`, `pins:write`, `user_accounts:read`. Also allow `api.pinterest.com` in the environment's network settings.
+
+Why the Standard upgrade is needed: Pins created by a Trial app are only visible to their creator ("sandbox"). Public posting needs Standard access: in My apps, click **Upgrade** and upload a short screen recording of the OAuth flow plus one API call (for example `pinterest_post.py check` in a terminal). Until it's approved, use the bulk CSV upload.
 
 ## Boards
 
@@ -66,6 +78,7 @@ Create these once (bulk upload also creates them automatically if missing). Writ
 | `build_pins.py` | Live catalog → scheduled bulk-upload CSV(s) in `out/` |
 | `pinterest_trends.py` | Pinterest Trends API → `keywords.csv` (+ `trends_latest.json`) |
 | `keywords.csv` | Keyword → board map per product category. `source` is `seed` or `trend:<type>:mom<growth>` |
+| `pinterest_post.py` | Posts due rows of the queue through the API (image, carousel, video) |
 | `creative_pins.csv` | Higgsfield lifestyle stills / video Pins to schedule first (`status = approved`) |
 
 ## Known limits

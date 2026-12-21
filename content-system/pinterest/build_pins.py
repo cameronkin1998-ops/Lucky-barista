@@ -232,6 +232,22 @@ def schedule(pins, start, per_day):
     return out
 
 
+def append_queue(q, pins):
+    """Add Pins to pinterest_post.py's queue, skipping images already queued or posted."""
+    from pinterest_post import FIELDS
+    rows = list(csv.DictReader(q.open(newline=""))) if q.exists() else []
+    seen = {r["media_urls"] for r in rows}
+    new = [{"publish_at": p["Publish date"] + "Z", "media_type": "image", "media_urls": p["Media URL"],
+            "title": p["Title"], "description": p["Description"], "link": p["Link"],
+            "alt_text": p["Title"], "board": p["Pinterest board"], "keywords": p["Keywords"],
+            "ai": "none", "product_handle": p["_handle"], "source": "store-photo", "status": "queued"}
+           for p in pins if p["Media URL"] not in seen]
+    with q.open("w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=FIELDS, extrasaction="ignore")
+        w.writeheader(); w.writerows(rows + new)
+    print(f"queued {len(new)} store-photo Pins ({len(pins) - len(new)} already in the queue)")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--start", default=(dt.date.today() + dt.timedelta(days=1)).isoformat())
@@ -239,6 +255,9 @@ def main():
     ap.add_argument("--campaign", default=None, help="UTM campaign, default pin-<start month>")
     ap.add_argument("--catalog", help="products.json file instead of the live store")
     ap.add_argument("--out", default=str(HERE / "out"))
+    ap.add_argument("--queue", help="append to this API queue CSV (pinterest_post.py) instead of "
+                                    "writing bulk-upload files")
+    ap.add_argument("--limit", type=int, help="only the first N scheduled Pins")
     a = ap.parse_args()
     start = dt.date.fromisoformat(a.start)
     campaign = a.campaign or f"pin-{start:%Y-%m}"
@@ -252,6 +271,10 @@ def main():
         (pins.extend(made) if made else skipped.append(p["handle"]))
     pins += load_creative(campaign)
     pins = schedule(pins, start, a.per_day)
+    if a.limit:
+        pins = pins[: a.limit]
+    if a.queue:
+        return append_queue(pathlib.Path(a.queue), pins)
 
     out = pathlib.Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
