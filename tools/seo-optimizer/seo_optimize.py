@@ -16,6 +16,7 @@ Credentials come from environment variables, never from the command line:
   KEYWORDS_EVERYWHERE_API_KEY   Keywords Everywhere API key
   GA4_PROPERTY_ID               numeric GA4 property id, e.g. 123456789
   GA4_SERVICE_ACCOUNT_JSON      the service account key JSON itself, or
+  GA4_SERVICE_ACCOUNT_B64       that JSON base64-encoded (for settings boxes that reject raw JSON), or
   GOOGLE_APPLICATION_CREDENTIALS  a path to that JSON file
 
 Both data sources are optional: without them the script still audits the
@@ -432,6 +433,15 @@ def ga4_product_stats(property_id: str, days: int) -> dict:
         raise SystemExit("GA4 needs: pip install google-analytics-data")
 
     raw = os.environ.get("GA4_SERVICE_ACCOUNT_JSON")
+    b64 = os.environ.get("GA4_SERVICE_ACCOUNT_B64")
+    if not raw and b64:
+        import base64
+        try:
+            raw = base64.b64decode("".join(b64.split()), validate=True).decode("utf-8")
+            json.loads(raw)
+        except Exception:
+            raise SystemExit("GA4_SERVICE_ACCOUNT_B64 is not base64 of a service account JSON file. "
+                             "Make it with: base64 -w0 key.json  (macOS: base64 -i key.json)")
     if raw:
         from google.oauth2 import service_account
         creds = service_account.Credentials.from_service_account_info(

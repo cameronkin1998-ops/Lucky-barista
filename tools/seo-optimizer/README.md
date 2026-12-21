@@ -22,7 +22,7 @@ keyword, search volume, CPC, competition, GA4 numbers and every problem found.
 | Source | Used for | Set up |
 | --- | --- | --- |
 | **Keywords Everywhere API** | Picks the keyword with the best volume vs. competition for each product | `KEYWORDS_EVERYWHERE_API_KEY`. Costs 1 credit per keyword (~250 for the 91-product HiBREW file). Results are cached in `.cache/keywords.json`, so re-runs are free |
-| **GA4 Data API** | Flags products with views but few add-to-carts (fix the page), and high-volume keywords with no organic traffic (fix the SEO) | `GA4_PROPERTY_ID` + a read-only service account: `GA4_SERVICE_ACCOUNT_JSON` (the JSON itself) or `GOOGLE_APPLICATION_CREDENTIALS` (path to it) |
+| **GA4 Data API** | Flags products with views but few add-to-carts (fix the page), and high-volume keywords with no organic traffic (fix the SEO) | `GA4_PROPERTY_ID` + a read-only service account: `GA4_SERVICE_ACCOUNT_JSON` (the JSON itself), `GA4_SERVICE_ACCOUNT_B64` (the JSON base64-encoded, for settings boxes that reject raw JSON) or `GOOGLE_APPLICATION_CREDENTIALS` (path to it) |
 
 GA4 setup: Google Cloud console → enable **Google Analytics Data API** → create a service account →
 Keys → add JSON key. Then in GA4 → Admin → Property access management → add the service account's
