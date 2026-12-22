@@ -32,7 +32,7 @@ import os
 import re
 import sys
 import time
-from collections import OrderedDict
+from collections import Counter, OrderedDict
 from pathlib import Path
 
 STORE_NAME = "Lucky Barista"
@@ -49,7 +49,7 @@ CLASSES = [
      ["espresso machine group head", "replacement group head"],
      "A direct replacement part to keep your machine brewing"),
     ("battery", r"batter(y|ies)\b(?!.*espresso maker)", "Coffee Machine Parts",
-     ["portable espresso maker battery", "replacement battery"],
+     ["portable espresso maker battery", "espresso maker battery"],
      "Spare power so your portable espresso never runs flat"),
     ("capsule holder", r"capsule holder|organi[sz]er drawer", "Coffee Accessories",
      ["coffee pod holder", "nespresso pod holder", "coffee pod drawer", "k cup holder"],
@@ -141,7 +141,10 @@ CLASSES = [
      "Bean-to-cup espresso and milk drinks at one touch"),
     ("espresso machine", r"espresso|coffee machine|coffee maker|cafetera|barista", "Espresso Machines",
      ["espresso machine", "home espresso machine", "semi automatic espresso machine",
-      "espresso machine with milk frother", "espresso machine with grinder", "dual boiler espresso machine"],
+      "espresso machine with milk frother", "espresso machine with grinder", "dual boiler espresso machine",
+      "espresso machine with steam wand", "20 bar espresso machine", "15 bar espresso machine",
+      "pid espresso machine", "stainless steel espresso machine", "compact espresso machine",
+      "espresso machine with hot water dispenser"],
      "Café-quality espresso and lattes at home"),
     ("coffee accessory", r".", "Coffee Accessories",
      ["coffee accessories", "espresso accessories"],
@@ -172,6 +175,13 @@ KEYWORD_GUARDS = {
     "espresso machine with grinder": r"grinder|bean",
     "espresso machine with milk frother": r"frother|steam|milk",
     "dual boiler espresso machine": r"dual boiler",
+    "espresso machine with steam wand": r"steam|frother|milk",
+    "20 bar espresso machine": r"\b20\s?bar",
+    "15 bar espresso machine": r"\b15\s?bar",
+    "pid espresso machine": r"\bpid\b",
+    "stainless steel espresso machine": r"stainless|inox",
+    "compact espresso machine": r"compact|mini|lite",
+    "espresso machine with hot water dispenser": r"hot water",
     "single dose coffee grinder": r"single[- ]dose",
     "flat burr coffee grinder": r"flat burr|\b64\s?mm|\b83\s?mm",
     "conical burr grinder": r"conical",
@@ -406,12 +416,24 @@ class KeywordsEverywhere:
         self.cache_path.write_text(json.dumps(self.cache, indent=1))
 
 
-def score_keyword(kw: str, data: dict | None, brand_model: str) -> float:
-    """Prefer volume, discount heavy competition, prefer buyer-intent phrasing."""
+# A young store can't rank for the biggest head terms ("espresso machine", 368k/mo
+# in the US), so volume above this counts for less and less. Keeps listings on
+# phrases they can realistically win.
+REACH_CAP = 20000
+
+
+def score_keyword(kw: str, data: dict | None, brand_model: str, used: int = 0) -> float:
+    """Prefer reachable volume, discount heavy competition, prefer buyer-intent phrasing.
+
+    `used` is how many listings already target this keyword as their primary: each one
+    halves the score so similar products spread over different searches instead of
+    competing with each other for the same one.
+    """
     if not data:
         return 0.0
     vol, comp, cpc = data["vol"], data["competition"], data["cpc"]
-    s = vol * (1.15 - 0.6 * comp)
+    reach = vol if vol <= REACH_CAP else REACH_CAP * (REACH_CAP / vol) ** 0.25
+    s = reach * (1.15 - 0.6 * comp) * 0.5 ** used
     if cpc >= 0.5:  # advertisers pay for it: commercial intent
         s *= 1.15
     if brand_model and kw.startswith(brand_model):
@@ -755,17 +777,20 @@ def main(argv=None):
 
     # 4. rewrite
     report = []
+    primary_uses: Counter = Counter()
     for handle, prow in products.items():
         p = plan[handle]
         head = prow[0]
         cls, brand, model, specs = p["cls"], p["brand"], p["model"], p["specs"]
         bm = clean_ws(f"{brand} {model}").lower()
         if kdata:
-            ranked = sorted(p["cands"], key=lambda k: score_keyword(k, kdata.get(k), bm), reverse=True)
+            ranked = sorted(p["cands"], key=lambda k: score_keyword(k, kdata.get(k), bm, primary_uses[k]),
+                            reverse=True)
         else:
             ranked = p["cands"]
         generic = [k for k in ranked if not (bm and k.startswith(bm))] or ranked
         primary = generic[0]
+        primary_uses[primary] += 1
         secondary = [k for k in ranked if k != primary][:4]
         specs = [x for x in specs if x.lower() not in primary and not
                  (x == "Built-in Grinder" and "grinder" in primary)]
