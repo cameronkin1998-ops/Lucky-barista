@@ -1,2 +1,4 @@
 .cache/
 *.json.key
+__pycache__/
+.cache/
