@@ -1,0 +1,2 @@
+date_made,handle,media_url,thumbnail,title,description,board,keywords,status,notes
+2026-12-21,subminimal-nanofoamer-v2-milk-foamer,,,"Cold Foam at Home: NanoFoamer V2","Example row. Paste a public Higgsfield or Drive image/video URL in media_url and set status to approved; build_pins.py schedules approved rows first.",Latte Art & Milk Frothing,"cold foam recipe, latte at home",example,"Rows without media_url or not approved are skipped"
