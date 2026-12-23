@@ -76,12 +76,14 @@ def boards(acct_id):
             return out
 
 
-def board_id(acct_id, name, cache):
+def board_id(acct_id, name, cache, create=True):
     if not cache:
         cache.extend(boards(acct_id))
     for b in cache:
         if (b.get('name') or b.get('title') or '').strip().lower() == name.strip().lower():
             return str(b['id'])
+    if not create:
+        raise RuntimeError(f'board "{name}" does not exist yet (it would be created on a real run)')
     code, r = call('POST', f'{API_V1}/accounts/{acct_id}/pinterest-boards',
                    {'name': name, 'description': f'{name} from Lucky Barista: ideas and recipes for your home coffee bar.', 'privacy': 'PUBLIC'})
     if code not in (200, 201):
@@ -94,8 +96,7 @@ def upload(path, idem):
     im = Image.open(path).convert('RGB'); buf = io.BytesIO(); im.save(buf, 'JPEG', quality=90)
     name = os.path.splitext(os.path.basename(path))[0] + '.jpg'
     boundary = uuid.uuid4().hex
-    body = (f'--{boundary}\r\nContent-Disposition: form-data; name="filename"\r\n\r\n{name}\r\n'
-            f'--{boundary}\r\nContent-Disposition: form-data; name="contentType"\r\n\r\nimage/jpeg\r\n'
+    body = (f'--{boundary}\r\nContent-Disposition: form-data; name="contentType"\r\n\r\nimage/jpeg\r\n'
             f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{name}"\r\nContent-Type: image/jpeg\r\n\r\n').encode() \
         + buf.getvalue() + f'\r\n--{boundary}--\r\n'.encode()
     code, r = call('POST', f'{API}/media/uploads', raw=body,
@@ -116,19 +117,20 @@ def cmd_schedule(week_dir, dry):
     mpath = os.path.join(week_dir, 'pins.json'); pins = json.load(open(mpath))
     a = pinterest_account(); cache = []
     for p in pins:
-        if p.get('status') != 'approved':
+        if p.get('status') not in ('approved', 'post_failed'):
             print(f"skip {p['id']}: status {p.get('status')}"); continue
         idem = f"lb-{os.path.basename(os.path.normpath(week_dir))}-{p['id']}"
         try:
-            bid = board_id(a['id'], p['board'], cache) if not dry else 'DRY'
-            media = p.get('media_url') or (upload(os.path.join(week_dir, p['file']), idem + '-media') if not dry else 'https://example.com/x.jpg')
+            bid = board_id(a['id'], p['board'], cache, create=not dry)
+            media = p.get('media_url') or upload(os.path.join(week_dir, p['file']), idem + '-media')
+            p['media_url'] = media
             body = {'content': p['description'],
                     'mediaItems': [{'type': 'image', 'url': media}],
                     'platforms': [{'platform': 'pinterest', 'accountId': a['id'], 'scheduledFor': p['publish_at'],
                                    'platformOptions': {'title': p['title'][:100], 'boardId': bid, 'link': p['link'], 'isAiGenerated': True}}]}
             if dry:
                 code, r = call('POST', f'{API}/posts/validations', body)
-                print(f"validate {p['id']}: {code} {json.dumps(r)[:300]}"); continue
+                print(f"validate {p['id']}: {code} {json.dumps(r)[:1200]}"); continue
             code, r = call('POST', f'{API}/posts', body, headers={'Idempotency-Key': idem})
             if code not in (200, 201, 202):
                 raise RuntimeError(f'create post failed ({code}): {r}')
@@ -136,7 +138,9 @@ def cmd_schedule(week_dir, dry):
             p.update({'status': 'scheduled', 'zernio_post_id': post.get('id') or post.get('_id'), 'media_url': media})
             print(f"scheduled {p['id']} for {p['publish_at']} on board {p['board']}")
         except Exception as e:
-            p.update({'status': 'post_failed', 'error': str(e)[:500]}); print(f"FAIL {p['id']}: {e}")
+            print(f"FAIL {p['id']}: {e}")
+            if not dry:
+                p.update({'status': 'post_failed', 'error': str(e)[:500]})
         json.dump(pins, open(mpath, 'w'), indent=1)
     if any(p.get('status') == 'post_failed' for p in pins):
         sys.exit(1)

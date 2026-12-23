@@ -95,7 +95,7 @@ Write `post.html` (Shopify article body) and `meta.json` in the week folder.
 ### 7. Pins
 - Use the calendar's `pin_templates` in order (3 to 5). Templates: `recipe_card`, `numbered_list`, `equation`, `problem_fix`, `photo_title`, `comparison` (fields in `make_pins.py`). Recipe numbers on pins must match the post exactly.
 - Put each pin's `spec` in `meta.json`, then build `pins_spec.json` and run `python3 make_pins.py pins_spec.json weeks/<dir>/pins`. A `FAIL ... does not fit` means the copy is too long: shorten it and re-render (the renderer never shrinks text below readable size).
-- Boards: Home Coffee Bar Ideas, Iced Coffee Recipes, Latte & Coffee Recipes, Coffee Syrups & Cold Foam, Barista Tips & Coffee Science, Coffee Gift Ideas. Created automatically if missing.
+- Boards: use the account's existing boards (they already have pins and followers): Coffee Bar Ideas, Coffee Corner Ideas, Coffee Cart Setup Ideas, Iced Lattés, Ice Coffee, Coffee recipes, Barista Basics, Latté art, Espresso, Coffee Grinders. `python3 zernio_post.py check` lists them. A board name that doesn't exist is created automatically, so only invent one for a clearly new theme (e.g. Coffee Gift Ideas in Q4).
 
 ### 8. Pin gate
 1. `python3 qa_image.py pin weeks/<dir>/pins/*.png` (exact size, text in safe area, no overlaps, contrast ≥ 3:1, no tiny text).
@@ -109,7 +109,7 @@ Write `post.html` (Shopify article body) and `meta.json` in the week folder.
 
 ### 10. Schedule pins (Zernio)
 1. Write `pins.json` (format in `zernio_post.py`): one pin per weekday from Monday, `publish_at` 19:30 Central with offset, `status: approved` only for pins that passed step 8.
-2. `python3 zernio_post.py schedule weeks/<dir>`. Failures stay `post_failed` and are retried at the start of the next run.
+2. `python3 zernio_post.py schedule weeks/<dir> --dry-run` (uploads media and validates with Zernio, schedules nothing), then `python3 zernio_post.py schedule weeks/<dir>`. Confirm with `GET /v2/posts/{id}?include=platformOptions`. Failures stay `post_failed` and are retried at the start of the next run.
 
 ### 11. Log, hold and report
 - Week folder gets `run_log.md`: topic, sources, products, gate results (every rules report and reviewer verdict), credits used, what was published and scheduled, links.
