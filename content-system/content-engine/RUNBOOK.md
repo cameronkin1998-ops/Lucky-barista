@@ -1,0 +1,138 @@
+# Lucky Barista content engine: weekly runbook
+
+This is what the scheduled run does every week, start to finish, with no person in the loop.
+Cameron reviews on their own time. Anything that fails a check is **held, never published**.
+
+- Engine folder (code + state): `/mnt/project-files/content-engine/` (code mirrored in the repo at `content-system/content-engine/`).
+- Calendar: `calendar.csv` (52 weeks, Dec 28 2026 to Dec 20 2027). Each row is one blog post plus 3 to 5 pins.
+- Each week's work lives in `weeks/<NN>-<publish_date>/`.
+- Kill switch: `AUTOPILOT` holds one word. `ON` = run. Anything else = do nothing but log "paused".
+- Time zone for every date and time: America/Chicago.
+
+## Cadence
+
+| What | When | How many |
+| --- | --- | --- |
+| Scheduled run | Thursday 1:47 pm Central, makes the *next* week's content | 1 a week |
+| Blog post | Goes live Monday 9:00 am Central (Shopify `publishDate`) | 1 a week, 52 a year |
+| Pins | Monday to Friday, one a day at 7:30 pm Central (Zernio schedule) | 3 to 5 a week, all linking to that week's post |
+| Learning pass | First run of each month | reads last month's pin results |
+
+Higgsfield budget: about 8 images a week (3 blog + up to 5 pin photos) at 0.75 credits (nano_banana_3, 2k), plus retries: **about 6 to 9 credits a week, 30 to 40 a month.** Stop and hold if the balance is under 30.
+
+## The pipeline
+
+```
+ 0 PREFLIGHT ─ 1 TOPIC ─ 2 RESEARCH ─ 3 WRITE ─ 4 WRITING GATE ──┐
+                                              (rules + editor,   │ fail x3 → HOLD
+                                               revise, max 3x)   │
+ 5 IMAGES ─ 6 IMAGE GATE (rules + visual, regen max 2x/slot) ─ 7 PINS ─ 8 PIN GATE
+                                                                     │ <3 pins pass → pins HOLD
+ 9 PUBLISH POST (Shopify, scheduled) ─ 10 SCHEDULE PINS (Zernio) ─ 11 LOG + REPORT
+```
+
+### 0. Preflight
+1. `cat AUTOPILOT` must be `ON`. Otherwise log `paused` and stop.
+2. Higgsfield `balance` ≥ 30 credits. Shopify connector answers a small query (shop name). `python3 zernio_post.py check` works (if not: still make and publish the post, mark pins `approved` but unposted, and report it).
+3. `python3 /mnt/project-files/pinterest/pinterest_auth.py status` (keeps the Pinterest token alive; the run uses it in step 1 and the monthly pass).
+4. If an earlier week is `held_retry`, do that week first (one retry), then the current week.
+
+### 1. Topic
+- Take the calendar row whose `publish_date` is the coming Monday.
+- `FLEX` rows: run `python3 /mnt/project-files/pinterest/pinterest_trends.py`, take the fastest-rising coffee keyword that fits a home coffee bar and isn't already covered by a live post (list articles with Shopify Admin GraphQL `articles`) or by the calendar. Write the chosen title and keyword into the row.
+- Rows with `existing_draft`: start from that draft. It still goes through every gate below; drafts are not pre-approved.
+- Rewrites of existing posts (calendar says "same handle"): update that article instead of creating one. Back up the old body to `weeks/<dir>/backup_<handle>.json` first.
+
+### 2. Research (facts must be checkable)
+- Find 2 to 4 sources with web search: published studies, SCA, manufacturer manuals, USDA/FDA for food safety, reputable coffee publications. Save them to `meta.json` → `sources` as `{url, what_it_supports}`.
+- Amazon products (3 to 6): search Amazon (`curl --compressed` with a browser user agent works), open each `/dp/ASIN` page, confirm the title matches what the post says and that it's in stock. Save `{asin, name, checked}` in `meta.json` → `amazon_products`. Never promote an Amazon item that competes with the store's own winners (NanoFoamer, HiBREW machines).
+- Store products (1 to 3): Shopify Admin GraphQL `products(query:"status:active")` with `totalInventory > 0` (the public products.json is now behind a bot check). Open the product page and describe only what it says. Link with `?utm_source=blog&utm_medium=post&utm_campaign=<handle>`.
+
+### 3. Write
+Write `post.html` (Shopify article body) and `meta.json` in the week folder.
+
+**Style (Cameron's rules):**
+- Lead with the payoff: the recipe, the setup, or the answer, in the first screen. Short sentences, plain words, numbers and steps. 450 to 900 words.
+- If there are Amazon links, the first paragraph is exactly: `<p><em>As an Amazon Associate, Lucky Barista earns from qualifying purchases.</em></p>`
+- Amazon links: `https://www.amazon.com/dp/ASIN?tag=luckybarista-20` with `rel="sponsored nofollow"`. No shorteners, no other tags, **no prices**.
+- **Never claim first-hand experience**: no "we tested", "we use", "our barista", "in my kitchen". Cameron isn't a barista and nothing here is tested. Say what the source says and link it in the same paragraph.
+- Every number, percentage or "study says" gets a source link in the same paragraph.
+- No chain brand names (Starbucks, Dunkin, 7 Brew): say "drive-thru style" or "coffee shop style". No health claims. No "the best", "#1", "guaranteed".
+- Home coffee bar first: show how the reader makes it at home and which tools help. Link at least one store product.
+- 2 to 3 images, each with alt text describing what's in it.
+
+`meta.json`:
+```json
+{"week": 1, "title": "...", "seo_title": "<=70 chars", "meta_description": "<=160 chars",
+ "handle": "kebab-case", "blog": "coffee-bar-essentials", "tags": ["..."],
+ "primary_keyword": "...", "sources": [{"url": "...", "what_it_supports": "..."}],
+ "amazon_products": [{"asin": "B0...", "name": "...", "checked": "2026-12-23"}],
+ "store_products": ["handle"], "images": [{"slot": "hero", "prompt": "...", "file": "images/hero.png", "url": "..."}],
+ "pins": [{"id": "p1", "template": "photo_title", "title": "<=100", "description": "<=500, says it contains affiliate links",
+           "board": "Home Coffee Bar Ideas", "link": "https://www.luckybarista.com/blogs/<blog>/<handle>?utm_source=pinterest&utm_medium=organic&utm_campaign=wk<NN>&utm_content=p1",
+           "spec": {"...": "make_pins.py fields"}}]}
+```
+
+### 4. Writing gate (proofread, review, revise)
+1. **Rules:** `python3 qa_text.py weeks/<dir> --links`. Fix every hard fail yourself and re-run until it passes.
+2. **Editor:** start a *fresh* reviewer with the Agent tool (general-purpose), giving it only the prompt in `templates/review_writing.md` and the week folder path. It hasn't seen the writing process, so it reads like a stranger. It returns a JSON verdict and edits the files itself.
+3. Re-run `qa_text.py`. Then send the editor round 2 if its verdict was `REVISE`.
+4. Pass = rules pass **and** editor verdict `PASS` (score ≥ 8/10, no blocking issue). Max 3 editor rounds. Still failing → **HOLD** (step 11).
+
+### 5. Images
+- Model `nano_banana_3`, resolution `2k`, `use_case` `product` or `places`. Blog images `3:2`; pin photos `2:3`. Use `generate_image_batch`, then `jobs_wait`; download each result URL into `weeks/<dir>/images/`.
+- Prompt recipe: *photorealistic, natural window light, warm cream and caramel tones, real home kitchen counter, shallow depth of field, shot on a phone or 35mm*, plus the scene. Always add: *absolutely no text, no letters, no logos, no labels, no recognizable brand design*. Appliances must be described as *generic, with a plain squared body, plain knobs and no markings*: the image model otherwise draws near-copies of famous machines (week 1 lost 4 of 6 photos to Breville and Nespresso look-alikes). No colored aluminum capsules. Hands are fine; avoid faces.
+- Keep espresso machines and grinders out of the hero role: even "generic" ones came back as Breville, Gaggia and Fellow look-alikes in week 1 (2 rounds). Build scenes around cups, syrups, pour-over gear, canisters, milk tools and shelves; if a machine must appear, make it a soft out-of-focus shape at the edge.
+- Pin photos must actually show what the pin's list says (if the pin says "frother and pitcher", the photo has them), with every item fully in frame in the top 55-60% of a 2:3 image so the list card sits on empty counter.
+- Images show generic, unbranded items. A picture never claims to be a specific Amazon product (Pinterest and Amazon rules).
+- Pin photos: leave calm space where the template puts text (top band for most templates; bottom for `photo_title`).
+
+### 6. Image gate
+1. **Rules:** `python3 qa_image.py photo weeks/<dir>/images/*.png --library /mnt/project-files/content-engine/weeks` (size, sharpness, exposure, blank, near-duplicate of any earlier week).
+2. **Visual review:** a *fresh* reviewer with `templates/review_images.md` opens every image and returns PASS/FAIL per image with the reason.
+3. A failed image is regenerated with a prompt that fixes the named problem. Max 2 regenerations per slot. A blog image slot that still fails is dropped (post needs ≥ 2 images, else HOLD). A pin photo that still fails drops that pin.
+
+### 7. Pins
+- Use the calendar's `pin_templates` in order (3 to 5). Templates: `recipe_card`, `numbered_list`, `equation`, `problem_fix`, `photo_title`, `comparison` (fields in `make_pins.py`). Recipe numbers on pins must match the post exactly.
+- Put each pin's `spec` in `meta.json`, then build `pins_spec.json` and run `python3 make_pins.py pins_spec.json weeks/<dir>/pins`. A `FAIL ... does not fit` means the copy is too long: shorten it and re-render (the renderer never shrinks text below readable size).
+- Boards: Home Coffee Bar Ideas, Iced Coffee Recipes, Latte & Coffee Recipes, Coffee Syrups & Cold Foam, Barista Tips & Coffee Science, Coffee Gift Ideas. Created automatically if missing.
+
+### 8. Pin gate
+1. `python3 qa_image.py pin weeks/<dir>/pins/*.png` (exact size, text in safe area, no overlaps, contrast ≥ 3:1, no tiny text).
+2. The image reviewer also checks each rendered pin (text readable, nothing important covered, looks like the top pins in `pinterest-affiliate/pins-cold-foam/v2/DESIGN_NOTES.md`).
+3. Fewer than 3 pins pass → pins **HOLD** (the post can still publish).
+
+### 9. Publish the post (Shopify connector)
+1. Images: `fileCreate` with `originalSource` = the Higgsfield result URL, `contentType: IMAGE`, alt text. Poll `node(id)` until `fileStatus: READY`, then swap each `src` in `post.html` to the Shopify CDN URL.
+2. `articleCreate` (or `articleUpdate` for a rewrite) in the right blog: title, `body` (no HTML comments), `handle`, `tags`, `summary` (= meta description), `author {name: "Lucky Barista"}`, `isPublished: false` plus `publishDate` = Monday 09:00 Central as ISO with offset (Shopify schedules it; `isPublished: true` with a future date is rejected). SEO: metafields `global.title_tag` and `global.description_tag`.
+3. Read the article back and confirm handle, publish date and body length. Save its id in `meta.json`.
+
+### 10. Schedule pins (Zernio)
+1. Write `pins.json` (format in `zernio_post.py`): one pin per weekday from Monday, `publish_at` 19:30 Central with offset, `status: approved` only for pins that passed step 8.
+2. `python3 zernio_post.py schedule weeks/<dir>`. Failures stay `post_failed` and are retried at the start of the next run.
+
+### 11. Log, hold and report
+- Week folder gets `run_log.md`: topic, sources, products, gate results (every rules report and reviewer verdict), credits used, what was published and scheduled, links.
+- `calendar.csv` status → `published`, `published_no_pins`, `held_retry` (first hold) or `held` (second hold, skipped for good).
+- **HOLD** means: nothing from that part goes public. Files stay in the week folder with `HOLD.md` stating each failed check, so Cameron can fix and publish by hand if they want.
+- Append one line to `log.csv`: `week,publish_date,title,status,post_url,pins_scheduled,credits,notes`.
+- End the run with a short summary (it becomes the run's notification): what went out, what was held and why.
+
+## Monthly learning pass (first run of each month)
+1. For last month's pins: Pinterest analytics (`/v5/pins/{id}/analytics` via `pinterest_auth.py`, or Zernio analytics): impressions, saves, outbound clicks.
+2. Shopify: sessions and orders with `utm_source=pinterest` by `utm_campaign` (ShopifyQL), and Amazon clicks if Cameron has added the Associates report to `reports/`.
+3. Write `learnings.md` (newest month on top): which templates, topics and boards won by **outbound clicks per 1,000 impressions**, then saves.
+4. Adjust only the *next month's* `pin_templates` mix toward the winners (keep at least one test template a week). Never change the calendar's topics except FLEX weeks.
+
+## Files
+| File | What |
+| --- | --- |
+| `calendar.csv` | 52-week plan |
+| `make_pins.py` | Pin renderer (all text drawn in code, exact spelling, fit-or-fail) |
+| `qa_text.py` | Writing rules check |
+| `qa_image.py` | Photo and pin quality check |
+| `zernio_post.py` | Uploads and schedules pins on Pinterest via Zernio |
+| `templates/review_writing.md` | Prompt for the fresh editor/proofreader |
+| `templates/review_images.md` | Prompt for the fresh image reviewer |
+| `fonts/` | Anton, Dancing Script, Montserrat (Google Fonts, OFL) |
+| `AUTOPILOT` | Kill switch |
