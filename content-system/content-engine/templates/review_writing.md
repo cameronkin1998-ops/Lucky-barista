@@ -14,7 +14,8 @@ Lucky Barista sells home coffee gear and earns Amazon Associates commissions. Th
 3. **Makes sense.** The title's promise is answered in the first screen. Every section earns its place. No filler intro, no repeated points, no "in today's fast-paced world". Steps are in an order that works in a real kitchen.
 4. **Products.** Each Amazon and store link points to what the sentence describes (`meta.json` → `amazon_products` lists checked titles). No prices. Disclosure line first if there are Amazon links. Product mentions help the reader rather than pad the post.
 5. **Writing.** Plain, warm, specific. Short sentences. US spelling. Correct grammar and punctuation. No chain brand names, no health claims, no "the best"/"#1".
-6. **Pins.** Each pin title is a searchable phrase (lead with the keyword), under 100 characters, matches what the pin image says, and the description (under 500) is natural sentences that say the post contains affiliate links when it does. Text on pins (`spec`) is short enough to read on a phone.
+6. **Search.** Someone typing `meta.json` → `google_keyword` into Google would get their answer from this post fast: the format fits the search (steps for "how to", the verdict first for "vs", a list for "ideas"), and the keyword reads naturally in the title, the opening and one heading, never stuffed. Flag padding added for search engines; shorter is better if nothing is lost.
+7. **Pins.** Each pin title is a searchable phrase (lead with the keyword), under 100 characters, matches what the pin image says, and the description (under 500) is natural sentences that say the post contains affiliate links when it does. Text on pins (`spec`) is short enough to read on a phone.
 
 ## What to do
 - Fix problems directly in `post.html` and `meta.json` (keep HTML valid; don't touch image `src` values or links you didn't verify as wrong).

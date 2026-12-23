@@ -40,6 +40,8 @@ Higgsfield budget: about 8 images a week (3 blog + up to 5 pin photos) at 0.75 c
 ### 1. Topic
 - Take the calendar row whose `publish_date` is the coming Monday.
 - `FLEX` rows: run `python3 /mnt/project-files/pinterest/pinterest_trends.py`, take the fastest-rising coffee keyword that fits a home coffee bar and isn't already covered by a live post (list articles with Shopify Admin GraphQL `articles`) or by the calendar. Write the chosen title and keyword into the row.
+- **Google keyword:** the row's `google_keyword` (US monthly searches in `google_volume_us`, checked 2026-12-23 with Keywords Everywhere) is the search the post must win; `primary_keyword` is the Pinterest wording, used in pin copy. Read `seo_note` (rewrite-in-place instructions, terms another week owns). For FLEX rows or a stale keyword: `python3 seo_keywords.py candidates "<seed>" "<variant>"` (needs env KEYWORDS_EVERYWHERE_API_KEY, about 30 credits, cached in `seo/`). Pick the phrase whose wording matches what the post answers, prefer 300-20,000 searches (a young site can't win the giant head terms), and never one listed for another post in `seo/existing_posts.json` or the calendar. Put `google_keyword` and `secondary_keywords` (2-4) in `meta.json`.
+- **Search intent:** look at what the keyword asks. "how to…"/"recipe" = steps or recipe first; "ideas" = a scannable list with pictures; "X vs Y" = the answer in the first two sentences, then a comparison table; "best/gifts" = a short pick list. Match that format; don't write an essay.
 - Rows with `existing_draft`: start from that draft. It still goes through every gate below; drafts are not pre-approved.
 - Rewrites of existing posts (calendar says "same handle"): update that article instead of creating one. Back up the old body to `weeks/<dir>/backup_<handle>.json` first.
 
@@ -60,6 +62,17 @@ Write `post.html` (Shopify article body) and `meta.json` in the week folder.
 - No chain brand names (Starbucks, Dunkin, 7 Brew): say "drive-thru style" or "coffee shop style". No health claims. No "the best", "#1", "guaranteed".
 - Home coffee bar first: show how the reader makes it at home and which tools help. Link at least one store product.
 - 2 to 3 images, each with alt text describing what's in it.
+
+**SEO (checked by `qa_seo.py`, part of the writing gate):**
+- `seo_title` (≤60 chars ideally) contains the Google keyword, ideally first; `meta_description` 120-155 chars, contains the keyword and says what the reader gets. The article title (the page H1) should contain it too.
+- The keyword's words appear in the first two paragraphs (after the disclosure line). Say it once naturally; don't stuff it.
+- No `<h1>` in the body (the theme prints the title as H1). H2s in order; at least one H2 uses the keyword or a secondary keyword in plain words.
+- Handle: the keyword in kebab case, 6 words max (`how-to-make-cold-foam`). A rewrite keeps the old handle.
+- Internal links: at least 2 other Lucky Barista posts (most related first; the live list is in `seo/existing_posts.json`) and at least 1 store product. Plain descriptive anchor text, never "click here".
+- Alt text under ~125 chars, describes the scene, mentions the topic once where it's true.
+- Amazon links `rel="sponsored nofollow"` (Google's rule for paid links). Source links stay plain.
+- Structured data: the theme already outputs BlogPosting and breadcrumbs. Recipe posts set `meta.recipe = true` and end the body with one `<script type="application/ld+json">` Recipe block (name, image = the hero CDN URL, description, recipeIngredient, recipeInstructions as HowToStep, prepTime/totalTime, recipeYield). No ratings or reviews (we have none). No FAQ, HowTo or Product schema. Shopify keeps the script tag in article bodies (tested 2026-12-23).
+- SEO never means longer: the 450-900 word style stays. If a section only exists for a keyword, cut it.
 
 `meta.json`:
 ```json
@@ -106,6 +119,7 @@ Write `post.html` (Shopify article body) and `meta.json` in the week folder.
 1. Images: `fileCreate` with `originalSource` = the Higgsfield result URL, `contentType: IMAGE`, alt text. Poll `node(id)` until `fileStatus: READY`, then swap each `src` in `post.html` to the Shopify CDN URL.
 2. `articleCreate` (or `articleUpdate` for a rewrite) in the right blog: title, `body` (no HTML comments), `handle`, `tags`, `summary` (= meta description), `author {name: "Lucky Barista"}`, `isPublished: false` plus `publishDate` = Monday 09:00 Central as ISO with offset (Shopify schedules it; `isPublished: true` with a future date is rejected). SEO: metafields `global.title_tag` and `global.description_tag`.
 3. Read the article back and confirm handle, publish date and body length. Save its id in `meta.json`.
+4. Add the post's handle and its Google keyword(s) to `seo/existing_posts.json`, so later posts don't compete with it.
 
 ### 10. Schedule pins (Zernio)
 1. Write `pins.json` (format in `zernio_post.py`): one pin per weekday from Monday, `publish_at` 19:30 Central with offset, `status: approved` only for pins that passed step 8.
@@ -127,7 +141,10 @@ Write `post.html` (Shopify article body) and `meta.json` in the week folder.
 ## Files
 | File | What |
 | --- | --- |
-| `calendar.csv` | 52-week plan |
+| `calendar.csv` | 52-week plan (with Google keyword, volume, SEO notes) |
+| `qa_seo.py` | SEO checks, called by qa_text.py |
+| `seo_keywords.py` | Google keyword volumes and ideas (Keywords Everywhere, cached) |
+| `seo/existing_posts.json` | Which search each live post already targets (cannibalization check) |
 | `make_pins.py` | Pin renderer (all text drawn in code, exact spelling, fit-or-fail) |
 | `qa_text.py` | Writing rules check |
 | `qa_image.py` | Photo and pin quality check |

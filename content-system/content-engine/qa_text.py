@@ -40,10 +40,12 @@ STAT = r'(\d+(\.\d+)?\s?%(?!\s*(milk|fat|cream|dairy))|\bpercent\b|\bstudy\b|\bs
 class Parse(HTMLParser):
     def __init__(self):
         super().__init__(); self.links = []; self.imgs = []; self.h2 = 0; self.blocks = []; self._cur = None; self._a = None
-        self.text = []
+        self.text = []; self._script = False
 
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
+        if tag == 'script':
+            self._script = True
         if tag == 'a':
             self._a = {'href': a.get('href', ''), 'rel': a.get('rel', ''), 'text': ''}; self.links.append(self._a)
         if tag == 'img':
@@ -56,12 +58,16 @@ class Parse(HTMLParser):
             self._cur['links'].append(a.get('href', ''))
 
     def handle_endtag(self, tag):
+        if tag == 'script':
+            self._script = False
         if tag == 'a':
             self._a = None
         if tag in ('p', 'li', 'h2', 'h3', 'td'):
             self._cur = None
 
     def handle_data(self, data):
+        if self._script:
+            return
         self.text.append(data)
         if self._cur is not None:
             self._cur['text'] += data
@@ -200,6 +206,15 @@ def main():
                     hard.append(f'Amazon product currently unavailable: {u}')
             elif code >= 400 or code == 0:
                 hard.append(f'dead link ({code}): {u}')
+
+    # SEO (qa_seo.py): keyword in title/opening/headings, internal links, alt text,
+    # sponsored marking, structured data, no two posts chasing one search.
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import qa_seo
+    sh, sw = qa_seo.check(d)
+    hard += [f'SEO: {x}' for x in sh]; warn += [f'SEO: {x}' for x in sw]
+    if words > 1000:
+        warn.append(f'{words} words: SEO is not a reason to pad; cut anything that doesn\'t help the reader')
 
     report = {'dir': d, 'words': words, 'pass': not hard, 'hard_fails': hard, 'warnings': warn}
     print(json.dumps(report, indent=1))
