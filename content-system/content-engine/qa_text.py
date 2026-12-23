@@ -14,7 +14,7 @@ Prints a JSON report and exits 1 on any hard fail. Warnings don't block.
 import json, os, re, sys, html, urllib.request, urllib.error
 from html.parser import HTMLParser
 
-TAG = 'luckybarista-20'
+TAG = 'luckybarist01-20'
 DISCLOSURE = 'As an Amazon Associate, Lucky Barista earns from qualifying purchases.'
 WORDS_MIN, WORDS_MAX = 350, 1300
 STORE = 'https://www.luckybarista.com'
@@ -112,7 +112,10 @@ def main():
 
     amazon = [l for l in p.links if 'amazon.' in l['href'] or 'amzn.' in l['href']]
     for l in amazon:
-        if not re.fullmatch(r'https://www\.amazon\.com/dp/[A-Z0-9]{10}\?tag=' + re.escape(TAG), l['href']):
+        m = re.search(r'[?&]tag=([^&#]+)', l['href'])
+        if m and m.group(1) != TAG:
+            hard.append(f'Amazon link uses tracking ID {m.group(1)}, not {TAG}: {l["href"]}')
+        elif not re.fullmatch(r'https://www\.amazon\.com/dp/[A-Z0-9]{10}\?tag=' + re.escape(TAG), l['href']):
             hard.append(f'Amazon link not in https://www.amazon.com/dp/ASIN?tag={TAG} form: {l["href"]}')
         if 'sponsored' not in l['rel']:
             hard.append(f'Amazon link missing rel="sponsored nofollow": {l["href"]}')

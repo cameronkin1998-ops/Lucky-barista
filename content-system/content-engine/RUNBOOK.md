@@ -54,7 +54,7 @@ Write `post.html` (Shopify article body) and `meta.json` in the week folder.
 **Style (Cameron's rules):**
 - Lead with the payoff: the recipe, the setup, or the answer, in the first screen. Short sentences, plain words, numbers and steps. 450 to 900 words.
 - If there are Amazon links, the first paragraph is exactly: `<p><em>As an Amazon Associate, Lucky Barista earns from qualifying purchases.</em></p>`
-- Amazon links: `https://www.amazon.com/dp/ASIN?tag=luckybarista-20` with `rel="sponsored nofollow"`. No shorteners, no other tags, **no prices**.
+- Amazon links: `https://www.amazon.com/dp/ASIN?tag=luckybarist01-20` with `rel="sponsored nofollow"`. No shorteners, no other tags, **no prices**. The tracking ID changed from luckybarista-20 to luckybarist01-20 on 2026-12-23 (Cameron); qa_text.py holds any post with a different ID.
 - **Never claim first-hand experience**: no "we tested", "we use", "our barista", "in my kitchen". Cameron isn't a barista and nothing here is tested. Say what the source says and link it in the same paragraph.
 - Every number, percentage or "study says" gets a source link in the same paragraph.
 - No chain brand names (Starbucks, Dunkin, 7 Brew): say "drive-thru style" or "coffee shop style". No health claims. No "the best", "#1", "guaranteed".
