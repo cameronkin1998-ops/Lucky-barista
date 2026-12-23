@@ -160,9 +160,13 @@ def main():
     if not re.fullmatch(r'[a-z0-9]+(-[a-z0-9]+)*', meta.get('handle', '')):
         hard.append(f'bad handle: {meta.get("handle")}')
     pins = meta.get('pins', [])
-    if not 3 <= len(pins) <= 5:
-        hard.append(f'{len(pins)} pins in meta (need 3-5)')
-    for i, pin in enumerate(pins, 1):
+    if not 3 <= len(pins) <= 7:
+        hard.append(f'{len(pins)} pins in meta (need 3-7: 3-5 designs with new photos, plus variants up to 7)')
+    evergreen = meta.get('pins_evergreen', [])
+    if len(evergreen) > 7:
+        hard.append(f'{len(evergreen)} evergreen pins (max 7, one per day)')
+    for i, pin in enumerate(pins + evergreen, 1):
+        is_ever = i > len(pins)
         t, ds = pin.get('title', ''), pin.get('description', '')
         if not t or len(t) > 100:
             hard.append(f'pin {i} title length {len(t)} (1-100)')
@@ -175,7 +179,7 @@ def main():
                 hard.append(f'pin {i} {name}: "...{h}..."')
         for h in find([PRICE], blob):
             hard.append(f'pin {i} price: "...{h}..."')
-        if amazon and 'affiliate' not in ds.lower():
+        if (amazon or is_ever) and 'affiliate' not in ds.lower():
             hard.append(f'pin {i} description must say the post contains affiliate links')
         if not pin.get('link', '').startswith(f'{STORE}/blogs/') or 'utm_source=pinterest' not in pin.get('link', ''):
             hard.append(f'pin {i} link must go to the blog post with utm_source=pinterest')

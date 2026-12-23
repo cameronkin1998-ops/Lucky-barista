@@ -4,7 +4,8 @@ This is what the scheduled run does every week, start to finish, with no person 
 Cameron reviews on their own time. Anything that fails a check is **held, never published**.
 
 - Engine folder (code + state): `/mnt/project-files/content-engine/` (code mirrored in the repo at `content-system/content-engine/`).
-- Calendar: `calendar.csv` (52 weeks, Dec 28 2026 to Dec 20 2027). Each row is one blog post plus 3 to 5 pins.
+- Calendar: `calendar.csv` (52 weeks, Dec 28 2026 to Dec 20 2027). `slot` = `main` (Monday post) or `guide` (Thursday buyer guide, weeks 2G-13G, Jan 7 to Mar 25 2027). Each row is one blog post plus its pins.
+- **Goal (Cameron, 2026-12-23): at least 10 Amazon Associates sales by 2027-06-20** (180 days from the new account). Every choice favors readers who are ready to buy: clear picks, Amazon items the store doesn't sell, gift posts 6-8 weeks before the holiday.
 - Each week's work lives in `weeks/<NN>-<publish_date>/`.
 - Kill switch: `AUTOPILOT` holds one word. `ON` = run. Anything else = do nothing but log "paused".
 - Time zone for every date and time: America/Chicago.
@@ -13,12 +14,15 @@ Cameron reviews on their own time. Anything that fails a check is **held, never 
 
 | What | When | How many |
 | --- | --- | --- |
-| Scheduled run | Thursday 1:47 pm Central, makes the *next* week's content | 1 a week |
-| Blog post | Goes live Monday 9:00 am Central (Shopify `publishDate`) | 1 a week, 52 a year |
-| Pins | Monday to Friday, one a day at 7:30 pm Central (Zernio schedule) | 3 to 5 a week, all linking to that week's post |
+| Main run | Thursday 1:47 pm Central, makes next Monday's `main` post | 1 a week |
+| Guide run | Monday 1:47 pm Central, makes this Thursday's `guide` post (only while `guide` rows remain; otherwise logs "no guide" and stops) | Jan 4 to Mar 22 2027 |
+| Main post | Goes live Monday 9:00 am Central (Shopify `publishDate`) | 1 a week |
+| Guide post | Goes live Thursday 9:00 am Central | 12, Jan 7 to Mar 25 2027 |
+| Evening pins | 7:30 pm Central every day, Mon-Sun, for that week's main post | 7 a week (main run) |
+| Midday pins | 12:30 pm Central every day: Thu-Wed for the guide while guides run (guide run); after March, Mon-Sun fresh designs for earlier posts (main run, `pins_evergreen`) | 7 a week |
 | Learning pass | First run of each month | reads last month's pin results |
 
-Higgsfield budget: about 8 images a week (3 blog + up to 5 pin photos) at 0.75 credits (nano_banana_3, 2k), plus retries: **about 6 to 9 credits a week, 30 to 40 a month.** Stop and hold if the balance is under 30.
+Higgsfield budget: about 6-8 images per post (3 blog + 3-5 pin photos) at 0.75 credits (nano_banana_3, 2k), plus retries: about 6 to 9 credits per post. **Jan-Mar 2027 (2 posts a week): 60 to 70 a month; after that 30 to 40.** Pin variants and evergreen pins reuse approved photos and cost nothing. Stop and hold if the balance is under 30.
 
 ## The pipeline
 
@@ -35,10 +39,12 @@ Higgsfield budget: about 8 images a week (3 blog + up to 5 pin photos) at 0.75 c
 1. `cat AUTOPILOT` must be `ON`. Otherwise log `paused` and stop.
 2. Higgsfield `balance` ≥ 30 credits. Shopify connector answers a small query (shop name). `python3 zernio_post.py check` works (if not: still make and publish the post, mark pins `approved` but unposted, and report it).
 3. `python3 /mnt/project-files/pinterest/pinterest_auth.py status` (keeps the Pinterest token alive; the run uses it in step 1 and the monthly pass).
-4. If an earlier week is `held_retry`, do that week first (one retry), then the current week.
+4. Main run only: if the current week (whose Monday has passed or is today) has fewer than 7 evening pins scheduled in `pins.json`, render variants from its approved photos for the empty days left (same pin gate) and schedule them. (Week 1 has 3: Mon-Wed.)
+5. If an earlier week is `held_retry`, do that week first (one retry), then the current week.
 
 ### 1. Topic
-- Take the calendar row whose `publish_date` is the coming Monday.
+- Main run: the `main` row whose `publish_date` is the coming Monday. Guide run: the `guide` row whose `publish_date` is this Thursday (week folder `weeks/<NN>G-<date>/`).
+- **Guide posts** (buyer guides): 450-800 words. Open with who it's for and the 3-5 things that matter when choosing, then 4-6 picks, each with one line on who it suits and why (from the product page and listing, never "we tested"), then how to set it up on a home coffee bar. Only Amazon items the store doesn't sell (no frothers, espresso machines, grinders, scales, milk jugs). Link the related main posts and at least one store product where it truly fits.
 - `FLEX` rows: run `python3 /mnt/project-files/pinterest/pinterest_trends.py`, take the fastest-rising coffee keyword that fits a home coffee bar and isn't already covered by a live post (list articles with Shopify Admin GraphQL `articles`) or by the calendar. Write the chosen title and keyword into the row.
 - **Google keyword:** the row's `google_keyword` (US monthly searches in `google_volume_us`, checked 2026-12-23 with Keywords Everywhere) is the search the post must win; `primary_keyword` is the Pinterest wording, used in pin copy. Read `seo_note` (rewrite-in-place instructions, terms another week owns). For FLEX rows or a stale keyword: `python3 seo_keywords.py candidates "<seed>" "<variant>"` (needs env KEYWORDS_EVERYWHERE_API_KEY, about 30 credits, cached in `seo/`). Pick the phrase whose wording matches what the post answers, prefer 300-20,000 searches (a young site can't win the giant head terms), and never one listed for another post in `seo/existing_posts.json` or the calendar. Put `google_keyword` and `secondary_keywords` (2-4) in `meta.json`.
 - **Search intent:** look at what the keyword asks. "how to…"/"recipe" = steps or recipe first; "ideas" = a scannable list with pictures; "X vs Y" = the answer in the first two sentences, then a comparison table; "best/gifts" = a short pick list. Match that format; don't write an essay.
@@ -106,7 +112,8 @@ Write `post.html` (Shopify article body) and `meta.json` in the week folder.
 3. A failed image is regenerated with a prompt that fixes the named problem. Max 2 regenerations per slot. A blog image slot that still fails is dropped (post needs ≥ 2 images, else HOLD). A pin photo that still fails drops that pin.
 
 ### 7. Pins
-- Use the calendar's `pin_templates` in order (3 to 5). Templates: `recipe_card`, `numbered_list`, `equation`, `problem_fix`, `photo_title`, `comparison` (fields in `make_pins.py`). Recipe numbers on pins must match the post exactly.
+- Use the calendar's `pin_templates` in order for 3 to 5 designs with their own photos. Then fill the week to **7 pins** with variants: a different template, headline or color over an approved photo (or a different crop of a blog image). Each variant must look different at a glance (new headline + layout), never the same image twice.
+- **Evergreen pins (main run, from April 2027, when no guide run fills the midday slot):** 7 fresh designs for earlier posts, chosen by the latest `learnings.md` (best outbound clicks per 1,000 impressions first, then buyer guides and gift posts ahead of their holidays). Reuse those posts' approved photos with new headlines/templates. Put them in `meta.json` → `pins_evergreen` (same fields as `pins`; link to that older post with `utm_campaign=wk<NN>-evergreen`). They go through the same pin gate. Templates: `recipe_card`, `numbered_list`, `equation`, `problem_fix`, `photo_title`, `comparison` (fields in `make_pins.py`). Recipe numbers on pins must match the post exactly.
 - Put each pin's `spec` in `meta.json`, then build `pins_spec.json` and run `python3 make_pins.py pins_spec.json weeks/<dir>/pins`. A `FAIL ... does not fit` means the copy is too long: shorten it and re-render (the renderer never shrinks text below readable size).
 - Boards: use the account's existing boards (they already have pins and followers): Coffee Bar Ideas, Coffee Corner Ideas, Coffee Cart Setup Ideas, Iced Lattés, Ice Coffee, Coffee recipes, Barista Basics, Latté art, Espresso, Coffee Grinders. `python3 zernio_post.py check` lists them. A board name that doesn't exist is created automatically, so only invent one for a clearly new theme (e.g. Coffee Gift Ideas in Q4).
 
@@ -122,7 +129,7 @@ Write `post.html` (Shopify article body) and `meta.json` in the week folder.
 4. Add the post's handle and its Google keyword(s) to `seo/existing_posts.json`, so later posts don't compete with it.
 
 ### 10. Schedule pins (Zernio)
-1. Write `pins.json` (format in `zernio_post.py`): one pin per weekday from Monday, `publish_at` 19:30 Central with offset, `status: approved` only for pins that passed step 8.
+1. Write `pins.json` (format in `zernio_post.py`): main run = one pin a day Mon-Sun at 19:30 Central (+ evergreen pins Mon-Sun at 12:30 when used); guide run = one pin a day from that Thursday to the next Wednesday at 12:30 Central. `publish_at` with offset; `status: approved` only for pins that passed step 8.
 2. `python3 zernio_post.py schedule weeks/<dir> --dry-run` (uploads media and validates with Zernio, schedules nothing), then `python3 zernio_post.py schedule weeks/<dir>`. Confirm with `GET /v2/posts/{id}?include=platformOptions`. Failures stay `post_failed` and are retried at the start of the next run.
 
 ### 11. Log, hold and report
