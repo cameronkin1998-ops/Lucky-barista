@@ -17,6 +17,7 @@ What each image should show: see `{WEEK_DIR}/meta.json` → `images[].prompt` an
 ## For finished pins also fail if
 7. Any text is hard to read on a phone, runs into the edge, is cut off, or covers the drink or the important object.
 8. The pin's text and the photo disagree (e.g. "3 flavors" over 2 glasses).
+10. **Canva-made pins** (a `<pin>.canva.json` sits beside the PNG): read every word on the pin and compare it with `expected_text`. Fail on any misspelling, a changed number or unit, missing or extra text (made-up taglines, fake reviews, prices, discount badges, "shop now" buttons, @handles), any logo or brand name, or a photo that shows a recognizable branded product. Canva writes the text itself, so this check is strict: one wrong character fails it.
 9. It looks amateur next to the top pins described in `/mnt/project-files/pinterest-affiliate/pins-cold-foam/v2/DESIGN_NOTES.md`.
 
 ## Severity

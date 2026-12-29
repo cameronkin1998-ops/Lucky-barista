@@ -104,6 +104,22 @@ def check_pin(path):
     if im.size != PIN_SIZE:
         fails.append(f'pin size {im.size} != {PIN_SIZE}')
     lay_path = path[:-4] + '.layout.json'
+    canva_path = path[:-4] + '.canva.json'
+    if not os.path.exists(lay_path) and os.path.exists(canva_path):
+        # Canva-made pin: text was laid out by Canva, so there are no boxes to measure.
+        # Check the image itself here; the visual reviewer must read every word against
+        # expected_text in the .canva.json (spelling, numbers, nothing extra, no logos/prices).
+        spec = json.load(open(canva_path))
+        g = np.asarray(im.convert('L'), dtype=float)
+        lap = np.abs(g[1:-1, 1:-1] * 4 - g[:-2, 1:-1] - g[2:, 1:-1] - g[1:-1, :-2] - g[1:-1, 2:]).var()
+        if lap < 60:
+            fails.append(f'soft/blurry export (sharpness {lap:.0f} < 60)')
+        if g.std() < 18:
+            fails.append('nearly blank image')
+        if not spec.get('expected_text'):
+            fails.append('.canva.json has no expected_text for the reviewer to check')
+        info.update(source='canva', design_id=spec.get('design_id'), sharpness=round(float(lap)), needs_text_review=True)
+        return {'file': path, 'kind': 'pin', 'pass': not fails, 'fails': fails, 'info': info}
     if not os.path.exists(lay_path):
         return {'file': path, 'kind': 'pin', 'pass': False, 'fails': ['missing layout.json (render with make_pins.py)'], 'info': {}}
     boxes = json.load(open(lay_path))['boxes']
