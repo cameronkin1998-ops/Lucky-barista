@@ -127,7 +127,7 @@ def cmd_schedule(week_dir, dry):
             body = {'content': p['description'],
                     'mediaItems': [{'type': 'image', 'url': media}],
                     'platforms': [{'platform': 'pinterest', 'accountId': a['id'], 'scheduledFor': p['publish_at'],
-                                   'platformOptions': {'title': p['title'][:100], 'boardId': bid, 'link': p['link'], 'isAiGenerated': True}}]}
+                                   'platformOptions': {'title': p['title'][:100], 'boardId': bid, 'link': p['link'], 'isAiGenerated': p.get('ai_generated', True)}}]}
             if dry:
                 code, r = call('POST', f'{API}/posts/validations', body)
                 print(f"validate {p['id']}: {code} {json.dumps(r)[:1200]}"); continue

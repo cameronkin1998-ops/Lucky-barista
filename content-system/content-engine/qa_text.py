@@ -163,8 +163,8 @@ def main():
     if not 3 <= len(pins) <= 7:
         hard.append(f'{len(pins)} pins in meta (need 3-7: 3-5 designs with new photos, plus variants up to 7)')
     evergreen = meta.get('pins_evergreen', [])
-    if len(evergreen) > 7:
-        hard.append(f'{len(evergreen)} evergreen pins (max 7, one per day)')
+    if len(evergreen) > 21:
+        hard.append(f'{len(evergreen)} evergreen pins (max 21: morning, late and midday slots)')
     for i, pin in enumerate(pins + evergreen, 1):
         is_ever = i > len(pins)
         t, ds = pin.get('title', ''), pin.get('description', '')

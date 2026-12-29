@@ -20,6 +20,8 @@ Templates and their fields (see README for examples):
   problem_fix   hook[1-2 lines], script, tips[[title, line]x3]
   photo_title   label, title          (photo-led; coffee-bar style pins)
   comparison    top, script, left, right, rows[[left_text, right_text]x2-4], verdict
+  product_feature photo, details[1-2 close-up photos], label (product name), title, points[[bold, rest]x3]
+                (real store product photos only; links to the product page)
 
 Also writes <id>.layout.json next to each pin: every text box drawn, its font size,
 and the area behind it, which qa_image.py uses for its contrast and margin checks.
@@ -33,7 +35,8 @@ W, H = 1000, 1500
 CREAM = (247, 240, 229); BROWN = (59, 36, 24); CARAMEL = (166, 100, 44)
 WHITE = (255, 255, 255); GOLD = (232, 176, 112)
 FOOTER_TEXT = 'LUCKYBARISTA.COM  ·  READ THE FULL GUIDE'
-FOOTERS = {'guide': FOOTER_TEXT, 'recipe': 'LUCKYBARISTA.COM  ·  FULL RECIPE + TOOLS'}
+FOOTERS = {'guide': FOOTER_TEXT, 'recipe': 'LUCKYBARISTA.COM  ·  FULL RECIPE + TOOLS',
+           'product': 'SHOP AT LUCKYBARISTA.COM  ·  SEE EVERY FEATURE'}
 
 
 class FitError(Exception):
@@ -234,6 +237,34 @@ def _wrap(c, s, kind, size, weight, width):
     if len(lines) > 2:
         raise FitError(f'steps text needs {len(lines)} lines, max 2: "{s}"')
     return lines
+
+
+def t_product_feature(p):
+    """Product feature pin: real product photo + 2 close-ups, name, headline, 3 features."""
+    c = Canvas(); PH = 890
+    det = p.get('details', [])[:2]
+    if det:
+        c.photo(p['photo'], (0, 0, 640, PH), p.get('fy', 0.5), p.get('fx', 0.5))
+        for i, dp in enumerate(det):
+            y0 = 0 if i == 0 else (PH - 8) // 2 + 8
+            c.photo(dp, (646, y0, W, y0 + ((PH - 8) // 2 if len(det) == 2 else PH)), 0.5, 0.5)
+        c.rect((640, 0, 646, PH), CREAM)
+        if len(det) == 2:
+            c.rect((646, (PH - 8) // 2, W, (PH - 8) // 2 + 8), CREAM)
+    else:
+        c.photo(p['photo'], (0, 0, W, PH), p.get('fy', 0.5), p.get('fx', 0.5))
+    y = c.text(PH + 26, p['label'].upper(), 'mont', 26, CARAMEL, weight='ExtraBold', min_size=18)
+    y = c.text(y + 14, p['title'].upper(), 'anton', 84, BROWN, min_size=54)
+    y += 30
+    pts = p['points'][:3]
+    for a, b in pts:
+        c.d.ellipse((70, y + 12, 96, y + 38), fill=CARAMEL)
+        c.text(y, a, 'mont', 30, BROWN, 110, W - 50, 'ExtraBold', min_size=20, align='left', pad=10)
+        c.text(y + 42, b, 'mont', 23, BROWN, 110, W - 50, 'Medium', min_size=17, align='left', pad=10)
+        y += 108
+    if y > H - 62 - 10:
+        raise FitError('product features run into the footer')
+    c.footer(p.get('footer', 'product')); return c
 
 
 TEMPLATES = {k[2:]: v for k, v in globals().items() if k.startswith('t_')}
